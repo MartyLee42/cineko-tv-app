@@ -87,3 +87,35 @@ describe("the buffering spinner", () => {
     expect(shouldReopen(r, { now: 50_000, resumedAgoMs: 1e9, rebufferMs: 50_000, netAgoMs: 12_000 })).toBe(true);
   });
 });
+
+describe("a wedged engine that keeps downloading (Tizen 5.5, compat stream)", () => {
+  /** 2026-11-28: the picture stood at 4.6 s for 90 s, the element got bytes every 500 ms. */
+  function frozen(tries = 0, endGrows = false) {
+    let w = run(stallWatch0(0), 0, 4_500, { wants: true, advancing: true, end: 8 });
+    let end = 8;
+    const at = (now: number) => shouldReopen(w, { now, resumedAgoMs: 1e9, rebufferMs: null, tries, netAgoMs: 100 });
+    const ticks: [number, boolean][] = [];
+    for (let now = 5_000; now <= 200_000; now += 500) {
+      if (endGrows) end += 0.3;
+      w = watchStep(w, { wants: true, advancing: false, end, now });
+      w = netProgress(w, now);
+      ticks.push([now, at(now)]);
+    }
+    return ticks.find(([, r]) => r)?.[0] ?? null;
+  }
+  it("is reopened once the picture stood still for 60 s, bytes or not", () => {
+    expect(frozen()).toBe(64_500);
+  });
+  it("…also when its buffered end keeps growing", () => {
+    expect(frozen(0, true)).toBe(64_500);
+  });
+  it("reopens in a row wait longer (120 s, then ≤ 180 s)", () => {
+    expect(frozen(1)).toBe(124_500);
+    expect(frozen(5)).toBe(184_500);
+  });
+  it("OK on a picture frozen 30 s reopens even while bytes arrive", () => {
+    const w = { end: 10, progressAt: 29_900, movedAt: 0 };
+    expect(keyReopens(w, { now: 29_500, readyState: 2 })).toBe(false);
+    expect(keyReopens(w, { now: 30_000, readyState: 2 })).toBe(true);
+  });
+});

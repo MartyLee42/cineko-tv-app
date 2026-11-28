@@ -47,6 +47,16 @@ export function watchStep(w: StallWatch, o: { wants: boolean; advancing: boolean
 
 /** Reopens in a row without the picture moving wait longer each time (a torrent still finding the piece), up to this. */
 export const STARVED_MAX_MS = 60_000;
+/**
+ * The picture hasn't moved this long while it should play: reopen even
+ * though bytes still arrive (netProgress). Longer than any honest slow-link
+ * wait — the «Буферизация» plays what it has after REBUFFER_CAP_MS anyway.
+ * Grows per reopen in a row, up to FROZEN_MAX_MS.
+ */
+export const FROZEN_MS = 60_000;
+export const FROZEN_MAX_MS = 180_000;
+/** OK / ▶ on a picture frozen this long reopens even while bytes arrive. */
+export const STUCK_KEY_HARD_MS = 30_000;
 
 /**
  * Time to reopen the stream at the spot? `resumedAgoMs`: since the viewer
@@ -64,7 +74,15 @@ export function shouldReopen(w: StallWatch, o: { now: number; resumedAgoMs: numb
   // fetches the same bytes again. A dead connection gets no bytes, so it is
   // still reopened. Unknown (engines without progress events): as before.
   const netQuiet = o.netAgoMs === undefined || o.netAgoMs >= STARVED_MS;
-  return o.now - w.progressAt >= limit || (tries === 0 && netQuiet && o.rebufferMs !== null && o.rebufferMs >= REBUFFER_GIVE_UP_MS);
+  // Bytes arriving never hold off a picture frozen this long: a wedged
+  // engine (Tizen 5.5 on a compat stream) keeps downloading at a standstill,
+  // and waiting on its bytes left it frozen until the viewer gave up.
+  const frozenLimit = Math.min(FROZEN_MAX_MS, FROZEN_MS * (1 + tries));
+  return (
+    o.now - w.progressAt >= limit ||
+    o.now - w.movedAt >= frozenLimit ||
+    (tries === 0 && netQuiet && o.rebufferMs !== null && o.rebufferMs >= REBUFFER_GIVE_UP_MS)
+  );
 }
 
 /**
@@ -81,11 +99,12 @@ export function netProgress(w: StallWatch, now: number): StallWatch {
  * OK / ▶ while the film should play but is stuck: reopen the stream now?
  * Yes when the picture hasn't moved for STUCK_KEY_MS and either the engine
  * isn't ready (readyState < 3) with no new data for as long, or it claims
- * to be ready but doesn't move (wedged).
+ * to be ready but doesn't move (wedged) — or it hasn't moved for
+ * STUCK_KEY_HARD_MS at all, bytes or not.
  */
 export function keyReopens(w: StallWatch, o: { now: number; readyState: number }): boolean {
   if (o.now - w.movedAt < STUCK_KEY_MS) return false;
-  return o.readyState >= 3 || o.now - w.progressAt >= STUCK_KEY_MS;
+  return o.readyState >= 3 || o.now - w.progressAt >= STUCK_KEY_MS || o.now - w.movedAt >= STUCK_KEY_HARD_MS;
 }
 
 /**
