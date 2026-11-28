@@ -44,7 +44,13 @@ const (
 	cacheEntries   = 1000
 	maxProbeVideos = 6 // per lookup: videos fetched to learn qualities/duration
 	probeKP        = 301
+	// referer is the official player's origin: since 2026-11 the video
+	// endpoint answers 403 {"error":"forbidden"} without it.
+	referer = "https://cdnvideohub.com/"
 )
+
+// apiHeaders are sent with every player API request.
+var apiHeaders = map[string]string{"Accept": "application/json", "Referer": referer}
 
 // Provider implements sources.OnlineProvider (kind online).
 type Provider struct {
@@ -199,7 +205,7 @@ func (p *Provider) fetchPlaylist(ctx context.Context, kp int, fresh bool) (*play
 		}
 	}
 	u := p.baseURL() + "/playlist?" + url.Values{"pub": {"12"}, "aggr": {"kp"}, "id": {key}}.Encode()
-	b, err := p.c.Get(ctx, u, map[string]string{"Accept": "application/json"})
+	b, err := p.c.Get(ctx, u, apiHeaders)
 	if errors.Is(err, webfetch.ErrNotFound) {
 		pl := &playlist{}
 		p.playlists.Put(key, pl, now.Add(missTTL), now)
@@ -227,7 +233,7 @@ func (p *Provider) fetchVideo(ctx context.Context, vkID string) (*video, error) 
 	if v, ok := p.videos.Get(vkID, now); ok {
 		return v, nil
 	}
-	b, err := p.c.Get(ctx, p.baseURL()+"/video/"+url.PathEscape(vkID), map[string]string{"Accept": "application/json"})
+	b, err := p.c.Get(ctx, p.baseURL()+"/video/"+url.PathEscape(vkID), apiHeaders)
 	if errors.Is(err, webfetch.ErrNotFound) {
 		return nil, fmt.Errorf("%w: video gone", sources.ErrNotFound)
 	}

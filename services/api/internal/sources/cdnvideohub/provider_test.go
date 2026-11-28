@@ -68,6 +68,11 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"titleName":"","isSerial":false,"items":[],"ads":{"vast":{"preroll":["https://ads.example/x"]}}}`))
 		}
 	case strings.HasPrefix(r.URL.Path, "/sv/video/"):
+		if r.Header.Get("Referer") == "" { // the real API: 403 {"error":"forbidden"}
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte(`{"error":"forbidden"}`))
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/404") {
 			w.WriteHeader(404)
 			return
