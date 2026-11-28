@@ -178,6 +178,13 @@ describe("rebuffer", () => {
     // Nothing to play yet: the stall watchdog (starve.ts) reopens it instead.
     expect(rebufferDone({ ...base, ahead: 0.5, elapsedMs: 60_000 })).toBeNull();
   });
+  it("an engine that reports nothing buffered but gets bytes plays after 20 s (Tizen 5.5, compat: «0%» forever)", () => {
+    const base = { target: 20, canPlayThrough: false, time: 4.6, duration: 5643, stuckMs: 60_000, ahead: 0 };
+    expect(rebufferDone({ ...base, elapsedMs: 19_500, netAgoMs: 200 })).toBeNull();
+    expect(rebufferDone({ ...base, elapsedMs: 20_000, netAgoMs: 200 })).toBe("data");
+    // Bytes stopped too: nothing to play, the stall watchdog's case.
+    expect(rebufferDone({ ...base, elapsedMs: 60_000, netAgoMs: 5_000 })).toBeNull();
+  });
 });
 
 describe("bandwidth", () => {

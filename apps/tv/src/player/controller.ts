@@ -2395,7 +2395,7 @@ export class PlayerController {
     // (no play/pause loop every few seconds).
     if (now - this.plateauAt > 60_000) this.plateaus = 0;
     const stuckMs = (now - r.grewAt) / 2 ** Math.min(this.plateaus, 3);
-    const done = rebufferDone({ ahead, target: r.target, canPlayThrough: r.canPlayThrough, time: this.abs(v), duration: this.duration(), stuckMs, elapsedMs: now - r.since });
+    const done = rebufferDone({ ahead, target: r.target, canPlayThrough: r.canPlayThrough, time: this.abs(v), duration: this.duration(), stuckMs, elapsedMs: now - r.since, netAgoMs: this.netAt > 0 ? now - this.netAt : undefined });
     if (done) {
       if (done === "plateau") {
         this.plateaus++;
