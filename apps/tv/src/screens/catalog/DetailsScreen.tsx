@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MyNote } from "../../foryou/MyNote";
 import { ApiError, type CatalogConfig, type Episode, type MediaDetail, type MediaSummary, type Profile, type Release, type WatchProgress } from "@martytv/contracts";
 import { catalogLang, episodeCode, formatDate, formatRuntime, imageUrl, placeholderColor, saveDataOn, variantRelease, type WarmTarget } from "@martytv/media-types";
@@ -19,6 +19,7 @@ import { formatClock } from "../../player/format";
 import { useReleasesLazy } from "../../player/data";
 import { useInstantPlay } from "../../player/instantPlay";
 import { engineProbe, nextRelease } from "../../player/codecs";
+import { deadReleases } from "../../player/deadReleases";
 import { useSettings } from "../../profile/settings";
 import { useFilmTheme } from "../../filmtheme/load";
 import type { PlayHow } from "./CatalogShell";
@@ -273,7 +274,13 @@ export function DetailsScreen({
   const relItems = useMemo(() => releases.data?.items ?? [], [releases.data]);
   // «Смотреть» uses the TV's own ranking too (measured rate / device cap, compat), like playBest.
   const runtime = d && d.kind !== "series" && d.runtime ? d.runtime * 60 : null;
-  const bestRelease = useMemo(() => nextRelease(relItems, [], [], probe, { ...player.rankEnv(null), probe, runtime }), [relItems, probe, runtime]);
+  // A release that just gave nothing (no peers / no metadata) sinks at once: the list itself may be the one fetched before.
+  const deadV = useSyncExternalStore(deadReleases.subscribe, deadReleases.version);
+  const bestRelease = useMemo(
+    () => nextRelease(relItems, [], [], probe, { ...player.rankEnv(null), probe, runtime }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deadV: rankEnv reads the dead set
+    [relItems, probe, runtime, deadV],
+  );
   const sources: SourceState = {
     status: !settledKey || releases.isPending ? (relQ ? "loading" : "idle") : releases.isError ? "error" : relItems.length === 0 ? "none" : "ok",
     best: bestRelease,

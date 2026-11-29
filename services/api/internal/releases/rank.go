@@ -24,6 +24,9 @@ type Prefs struct {
 	// RuntimeSeconds is the movie/episode runtime (0 = unknown) for the
 	// estimated bitrate.
 	RuntimeSeconds int
+	// Dead: info hash (lowercase) → how many times its torrent recently gave
+	// this server nothing (release_health; filled by the service, not the profile).
+	Dead map[string]int `json:"-"`
 }
 
 // voiceoverIndex returns the best (lowest) preference index among the
@@ -84,6 +87,24 @@ var sourceFactor = map[string]float64{
 	"bluray": 0.35, "screener": 0.4, "telesync": 0.15, "cam": 0.1, "": 0.8,
 }
 
+// deadFactor: a torrent that recently gave nothing (no metadata, no peer, no
+// byte) whatever its listed seeders: below a live 1-seeder release, above a
+// 0-seeder one; twice or more, lower still.
+func deadFactor(n int) float64 {
+	if n >= 2 {
+		return 0.08
+	}
+	return 0.2
+}
+
+// releaseHash: the release's info hash (lowercase), else its id.
+func releaseHash(r Release) string {
+	if r.InfoHash != nil && *r.InfoHash != "" {
+		return strings.ToLower(*r.InfoHash)
+	}
+	return strings.ToLower(r.ID)
+}
+
 // availability is log-scaled: 1 seeder 0.5, 10 ≈ 0.77, 50+ = 1; 0 ⇒ bottom.
 func availability(seeders int) float64 {
 	if seeders <= 0 {
@@ -140,6 +161,10 @@ func Rank(cands []candidate, prefs Prefs) []Release {
 		a := availability(r.Seeders)
 		if r.Seeders < 3 {
 			warn("low_seeders")
+		}
+		if n := prefs.Dead[releaseHash(r)]; n > 0 {
+			a *= deadFactor(n)
+			warn("no_peers_recently")
 		}
 
 		// Preference fit.

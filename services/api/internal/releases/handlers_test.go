@@ -750,3 +750,46 @@ func TestReleasesTVDefaultsToOwnDeviceUnmeasuredCap(t *testing.T) {
 		t.Fatalf("unmeasured TV not capped: %v", d["constraints"])
 	}
 }
+
+// A torrent that recently gave the server nothing (release_health, written by
+// playback) ranks lower, cached list or not, and is back after deadTTL.
+func TestReleasesDeadTorrentRanksLower(t *testing.T) {
+	tm, pm := newMockTMDB(t), newMockProwlarr(t)
+	env := testutil.New(t, configure(tm.URL, pm))
+	c, _ := env.NewUserClient("alice", "user")
+	id := insertMedia(t, env, "movie", 603)
+	ctx := context.Background()
+
+	top := decode(t, c.Do("GET", "/api/v1/media/"+id+"/releases?lang=ru", nil).Expect(200)).Items[0]
+	hash := top["id"].(string)
+	if _, err := env.Pool.Exec(ctx, `INSERT INTO release_health (info_hash, dead_at) VALUES ($1, now())`, hash); err != nil {
+		t.Fatal(err)
+	}
+	l := decode(t, c.Do("GET", "/api/v1/media/"+id+"/releases?lang=ru", nil).Expect(200))
+	if !l.Cached {
+		t.Fatal("expected the cached list")
+	}
+	if l.Items[0]["id"] == hash {
+		t.Fatalf("dead torrent still on top: %v", titles(l))
+	}
+	var found bool
+	for _, it := range l.Items {
+		if it["id"] == hash {
+			found = true
+			ws, _ := it["warnings"].([]any)
+			if !slices.Contains(ws, any("no_peers_recently")) {
+				t.Fatalf("warnings %v", ws)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("dead torrent hidden: it must stay listed")
+	}
+
+	if _, err := env.Pool.Exec(ctx, `UPDATE release_health SET dead_at = now() - interval '13 hours' WHERE info_hash = $1`, hash); err != nil {
+		t.Fatal(err)
+	}
+	if l := decode(t, c.Do("GET", "/api/v1/media/"+id+"/releases?lang=ru", nil).Expect(200)); l.Items[0]["id"] != hash {
+		t.Fatalf("an old record should no longer count: %v", titles(l))
+	}
+}

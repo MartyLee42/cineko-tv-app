@@ -5112,7 +5112,7 @@ export interface components {
             score: number;
             /** @description Machine-readable match reasons, e.g. title_exact, year_match, imdb_match, episode_match. */
             reasons: string[];
-            /** @description e.g. low_seeders, cam_quality, over_size_limit, no_preferred_language, likely_unplayable_codec, disc_image, 3d, uncertain_match; with a device profile also too_heavy_for_device, over_device_resolution, codec_unsupported, codec_unknown (an old-style rip naming neither codec nor resolution: likely XviD), audio_needs_conversion, audio_unsupported, hdr_avoided, may_stutter (decodes here but not smoothly). */
+            /** @description e.g. low_seeders, no_peers_recently (the torrent gave this server no peer or byte in the last 12 h: ranked lower), cam_quality, over_size_limit, no_preferred_language, likely_unplayable_codec, disc_image, 3d, uncertain_match; with a device profile also too_heavy_for_device, over_device_resolution, codec_unsupported, codec_unknown (an old-style rip naming neither codec nor resolution: likely XviD), audio_needs_conversion, audio_unsupported, hdr_avoided, may_stutter (decodes here but not smoothly). */
             warnings: string[];
             /** @description Estimated average bitrate (size × 8 / runtime; per episode for packs), bits/s. null when the runtime is unknown. */
             est_bitrate_bps?: number | null;

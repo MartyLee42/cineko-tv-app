@@ -34,6 +34,7 @@ export const playerRu: Record<keyof typeof playerEn, string> = {
   "player.pause": "Пауза",
   "player.stop": "Стоп",
   "player.warning.low_seeders": "Мало сидов",
+  "player.warning.no_peers_recently": "Недавно не загружалась",
   "player.warning.cam_quality": "Экранка",
   "player.warning.over_size_limit": "Больше вашего лимита",
   "player.warning.no_preferred_language": "Нет нужной озвучки",

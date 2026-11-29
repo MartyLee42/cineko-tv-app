@@ -5403,7 +5403,7 @@ components:
         confidence: { type: number, minimum: 0, maximum: 1, description: "How sure we are this is the requested title/episode." }
         score: { type: number, description: "Ranking score (confidence × quality × preferences × availability)." }
         reasons: { type: array, items: { type: string }, description: "Machine-readable match reasons, e.g. title_exact, year_match, imdb_match, episode_match." }
-        warnings: { type: array, items: { type: string }, description: "e.g. low_seeders, cam_quality, over_size_limit, no_preferred_language, likely_unplayable_codec, disc_image, 3d, uncertain_match; with a device profile also too_heavy_for_device, over_device_resolution, codec_unsupported, codec_unknown (an old-style rip naming neither codec nor resolution: likely XviD), audio_needs_conversion, audio_unsupported, hdr_avoided, may_stutter (decodes here but not smoothly)." }
+        warnings: { type: array, items: { type: string }, description: "e.g. low_seeders, no_peers_recently (the torrent gave this server no peer or byte in the last 12 h: ranked lower), cam_quality, over_size_limit, no_preferred_language, likely_unplayable_codec, disc_image, 3d, uncertain_match; with a device profile also too_heavy_for_device, over_device_resolution, codec_unsupported, codec_unknown (an old-style rip naming neither codec nor resolution: likely XviD), audio_needs_conversion, audio_unsupported, hdr_avoided, may_stutter (decodes here but not smoothly)." }
         est_bitrate_bps: { type: [number, "null"], description: "Estimated average bitrate (size × 8 / runtime; per episode for packs), bits/s. null when the runtime is unknown." }
     Voiceover:
       type: object

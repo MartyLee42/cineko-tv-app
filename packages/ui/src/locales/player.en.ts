@@ -34,6 +34,7 @@ export const playerEn = {
   "player.pause": "Pause",
   "player.stop": "Stop",
   "player.warning.low_seeders": "Few seeders",
+  "player.warning.no_peers_recently": "Didn't load recently",
   "player.warning.cam_quality": "Camera recording",
   "player.warning.over_size_limit": "Larger than your limit",
   "player.warning.no_preferred_language": "No preferred audio language",

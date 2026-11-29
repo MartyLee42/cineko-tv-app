@@ -201,6 +201,7 @@ type Service struct {
 	fresh      map[string]time.Time          // source id → when this process added its torrent (cancel.go)
 	probing    map[string]time.Time          // source id → last ffprobe attempt
 	waking     map[string]time.Time          // source id → last preload asked of an idle torrent
+	alive      map[string]time.Time          // info hash → last «delivers» clear of release_health (dead.go)
 	bg         sync.WaitGroup
 
 	online *onlineDeps       // nil until SetOnline (online.go)
@@ -225,6 +226,7 @@ func NewService(pool *pgxpool.Pool, cfg *config.Config, r releases.Resolver, log
 		fresh:      map[string]time.Time{},
 		probing:    map[string]time.Time{},
 		waking:     map[string]time.Time{},
+		alive:      map[string]time.Time{},
 		tc:         newTranscoder(cfg.Transcoder),
 		warm:       newWarmer(),
 	}
@@ -590,6 +592,9 @@ func (s *Service) prepare(src *source, tgt target) {
 			}
 			log.Info("source preparation failed", "error", code, "last_err", errString(lastErr))
 			_ = s.st.setError(context.Background(), src.ID, code)
+			if code == ErrCodeNoMetadata {
+				s.markDead(context.Background(), src.InfoHash, code)
+			}
 			return
 		case <-time.After(s.t.PollInterval):
 		}
@@ -757,6 +762,9 @@ func (s *Service) present(ctx context.Context, src *source, live bool) *Playback
 		sctx, cancel := context.WithTimeout(ctx, s.t.StatsTimeout)
 		if t, err := s.ts.Get(sctx, src.InfoHash); err == nil {
 			out.Torrent = torrentStats(t)
+			if torrentDelivers(t) {
+				s.noteAlive(src.InfoHash)
+			}
 			// Someone is waiting on it (the TV polls while loading or
 			// stuck), yet TorrServer stopped fetching (e.g. after a long
 			// pause): wake it, as its «Preload» button would.

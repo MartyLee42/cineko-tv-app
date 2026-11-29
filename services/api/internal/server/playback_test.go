@@ -820,3 +820,92 @@ func TestPlaybackCancelWhileLoading(t *testing.T) {
 		t.Fatalf("cancelled source marked failed: %v", got)
 	}
 }
+
+// A torrent the viewer waited on (≥ 25 s) without one peer or byte, or one
+// whose metadata never came, is recorded in release_health; a quick back-out
+// isn't; any peer later clears the record.
+func TestPlaybackRecordsDeadTorrents(t *testing.T) {
+	pe := newPlaybackEnv(t)
+	alice, _ := pe.NewUserClient("alice", "user")
+	tm := playback.DefaultTimings()
+	tm.InlineWait, tm.MetadataTimeout, tm.PollInterval, tm.StatsTimeout = 50*time.Millisecond, 300*time.Millisecond, 20*time.Millisecond, time.Second
+	pe.Server.Playback.SetTimings(tm)
+	pe.ts.setMetaAfter(hashSlow, -1)
+	pe.ts.setMetaAfter(hashDead, -1)
+	ctx := context.Background()
+	dead := func(h string) int {
+		var n int
+		if err := pe.Pool.QueryRow(ctx, `SELECT coalesce((SELECT dead_count FROM release_health WHERE info_hash = $1), 0)`, h).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitDead := func(h string, want int) {
+		t.Helper()
+		for i := 0; i < 100 && dead(h) != want; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if got := dead(h); got != want {
+			t.Fatalf("%s: dead_count %d, want %d", h[:4], got, want)
+		}
+	}
+
+	var profile string
+	if err := pe.Pool.QueryRow(ctx, `INSERT INTO profiles (user_id, name) SELECT id, 'A' FROM users WHERE username = 'alice' RETURNING id`).Scan(&profile); err != nil {
+		t.Fatal(err)
+	}
+	// played: the viewer pressed Play (a session on the source), waited `ago`.
+	played := func(id string, ago string) {
+		t.Helper()
+		if _, err := pe.Pool.Exec(ctx, `UPDATE playback_sources SET created_at = now() - $2::interval WHERE id = $1`, id, ago); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pe.Pool.Exec(ctx, `INSERT INTO playback_sessions (profile_id, user_id, media_id, source_id)
+			SELECT $1, user_id, $2, $3 FROM profiles WHERE id = $1`, profile, pe.movieID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cancelSrc := func(id string) { alice.Do("DELETE", "/api/v1/playback/sources/"+id, nil).Expect(204) }
+	newSrc := func() string {
+		return alice.Do("POST", "/api/v1/playback/sources", map[string]any{"media_id": pe.movieID, "release_id": "slow"}).Expect(201).JSON()["id"].(string)
+	}
+
+	// Backed out after a moment: says nothing.
+	id := newSrc()
+	played(id, "2 seconds")
+	cancelSrc(id)
+	time.Sleep(400 * time.Millisecond)
+	waitDead(hashSlow, 0)
+
+	// Left a minute without pressing Play (an instant-play warm): says nothing either.
+	id = newSrc()
+	if _, err := pe.Pool.Exec(ctx, `UPDATE playback_sources SET created_at = now() - interval '1 minute' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	cancelSrc(id)
+	time.Sleep(400 * time.Millisecond)
+	waitDead(hashSlow, 0)
+
+	// Played and waited a minute with nothing: recorded.
+	id = newSrc()
+	played(id, "1 minute")
+	cancelSrc(id)
+	waitDead(hashSlow, 1)
+
+	// No metadata at all: recorded when preparation gives up.
+	alice.Do("POST", "/api/v1/playback/sources", map[string]any{"media_id": pe.movieID, "release_id": "dead"}).Expect(201)
+	waitDead(hashDead, 1)
+
+	// The torrent delivers later (peers connected): the record goes.
+	if _, err := pe.Pool.Exec(ctx, `INSERT INTO release_health (info_hash, dead_at) VALUES ($1, now())`, hashMov); err != nil {
+		t.Fatal(err)
+	}
+	mov := alice.Do("POST", "/api/v1/playback/sources", map[string]any{"media_id": pe.movieID, "release_id": "mov"}).Expect(201).JSON()
+	for i := 0; i < 100; i++ {
+		if got := alice.Do("GET", "/api/v1/playback/sources/"+mov["id"].(string), nil).Expect(200).JSON(); got["status"] == "ready" && got["torrent"] != nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	waitDead(hashMov, 0)
+}

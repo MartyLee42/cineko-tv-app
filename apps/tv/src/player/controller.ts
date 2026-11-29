@@ -6,6 +6,7 @@ import { directStreamUrl, hasMediaSource, hlsMode, isAndroid, isDirectStreamUrl,
 import { ApiError } from "@martytv/contracts";
 import { setMediaContext } from "@martytv/ui";
 import { hasAudio } from "./audio";
+import { DEAD_CODES, deadReleases } from "./deadReleases";
 import { tvVolume } from "./volume";
 import { beyondTarget, decodeErrorIsNetwork, isRealEnd, isUnexplainedDrop, isUnexplainedJump, seekMissed, shownPosition, truncatedLength } from "./glitch";
 import { attachHlsJs, reloadUrl, streamMode, type HlsHandle } from "./stream";
@@ -443,6 +444,7 @@ export class PlayerController {
     }
     const next = reduceFlow(prev, a);
     if (next === prev) return;
+    if (next.phase === "failed" && next.release && DEAD_CODES.includes(next.code)) deadReleases.mark(next.release.id);
     if (newAttempt(prev, a)) this.loadSeq++;
     const newSource = next.phase === "playing" && (prev.phase !== "playing" || prev.source.id !== next.source.id);
     if (prev.phase === "playing" && (next.phase !== "playing" || newSource)) this.endSession();
@@ -799,7 +801,14 @@ export class PlayerController {
   rankEnv(ctx: PlayContext | null = this.ctx()): RankEnv {
     const media = ctx ? cachedMedia(ctx.media_id, ctx.lang) : undefined;
     const runtime = ctx && ctx.kind !== "series" && media?.runtime ? media.runtime * 60 : null;
-    return { probe: this.probe(), rateBps: this.lighterRate ?? rateStore.get() ?? deviceCapRate(), compat: compatServer.get(), runtime, smooth: thisSmoothView() };
+    return {
+      probe: this.probe(),
+      rateBps: this.lighterRate ?? rateStore.get() ?? deviceCapRate(),
+      compat: compatServer.get(),
+      runtime,
+      smooth: thisSmoothView(),
+      dead: deadReleases.ids(),
+    };
   }
 
   /** A lighter release when the source's release is too heavy for this TV (codecs.ts lighterInstead), else null. */
@@ -963,7 +972,10 @@ export class PlayerController {
     let errors = 0;
     for (;;) {
       if (gen !== this.gen) return;
-      if (src.status === "error" && fallback) return fallback();
+      if (src.status === "error" && fallback) {
+        if (DEAD_CODES.includes(src.error ?? "")) deadReleases.mark(src.release.id);
+        return fallback();
+      }
       if (src.status === "ready" && !src.stream_url) return this.dispatch({ type: "fail", code: "generic" });
       this.dispatch({ type: "source", source: src });
       if (src.status !== "preparing") return;

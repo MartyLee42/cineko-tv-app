@@ -34,6 +34,7 @@ export const playerKk: Record<keyof typeof playerEn, string> = {
   "player.pause": "Кідірту",
   "player.stop": "Тоқтату",
   "player.warning.low_seeders": "Сидтер аз",
+  "player.warning.no_peers_recently": "Жақында жүктелмеді",
   "player.warning.cam_quality": "Кинозалдан жазба (CAM)",
   "player.warning.over_size_limit": "Лимитіңізден үлкен",
   "player.warning.no_preferred_language": "Қажетті дыбыстау жоқ",

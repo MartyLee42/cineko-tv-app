@@ -1,6 +1,7 @@
 // Will this TV's engine play a file? A decision table over container, video
 // and audio codecs, probed with canPlayType / MediaSource.isTypeSupported.
 // Pure: the probe is injected, so the table is unit-tested.
+import { DEAD_RELEASE_FACTOR } from "./deadReleases";
 import type { MediaInfo, PlaybackSource, Release } from "@martytv/contracts";
 import { hlsMode, isHlsSource, releaseSmoothToken, smoothClass, smoothToken, type SmoothToken } from "@martytv/media-types";
 import { isWebView } from "../players/select";
@@ -377,6 +378,8 @@ export interface RankEnv {
   runtime?: number | null;
   /** Variants that stutter / decode in software here (smooth.ts). */
   smooth?: SmoothView | null;
+  /** Release ids whose torrent just gave nothing here (deadReleases.ts). */
+  dead?: ReadonlySet<string>;
 }
 
 type Rankable = Pick<Release, "id" | "video_codec" | "audio_codecs" | "warnings" | "size_bytes" | "is_season_pack"> & {
@@ -443,7 +446,8 @@ export function heavyMbps(r: Rankable, env: RankEnv): number | null {
  * The TV's own order on top of the server ranking: the server score × the
  * bitrate penalty (vs the last measured rate) × the audio penalty × the
  * video penalty (10-bit H.264, XviD… this engine can't decode) × the
- * smoothness penalty (a variant that stutters here, smooth.ts). Stable:
+ * smoothness penalty (a variant that stutters here, smooth.ts) × the
+ * dead-torrent penalty (gave nothing here just now, deadReleases.ts). Stable:
  * equal factors keep the server's order.
  */
 export function rankForTv<R extends Rankable>(items: readonly R[], env: RankEnv): R[] {
@@ -454,7 +458,8 @@ export function rankForTv<R extends Rankable>(items: readonly R[], env: RankEnv)
       bitrateFactor(releaseBitrateOf(r, env.runtime), env.rateBps) *
       audioFactor(r, env.probe, !!env.compat) *
       videoFactor(r, env.probe, !!env.compat) *
-      smoothFactor(r, env.smooth);
+      smoothFactor(r, env.smooth) *
+      (env.dead?.has(r.id) ? DEAD_RELEASE_FACTOR : 1);
     return { r, i, s: base * f, f };
   });
   // Only re-order when a penalty applies somewhere (keep the server's tie-breaks otherwise).

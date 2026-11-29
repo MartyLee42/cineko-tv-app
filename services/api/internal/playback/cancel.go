@@ -96,6 +96,18 @@ func (s *Service) abandon(id, hash string) {
 			log.Info("cancel: still streaming, torrent kept")
 			return
 		}
+		// A torrent the viewer waited on (pressed Play: a session exists; an
+		// instant-play warm nobody played doesn't count) without one peer or
+		// byte: rank it lower for a while.
+		var ageS float64
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXTRACT(EPOCH FROM now() - created_at)::float8 FROM playback_sources s
+			WHERE id = $1 AND EXISTS (SELECT 1 FROM playback_sessions WHERE source_id = s.id)`, id).Scan(&ageS); err == nil &&
+			time.Duration(ageS*float64(time.Second)) >= deadMinAge {
+			if t, err := s.ts.Get(ctx, hash); err == nil && torrentGaveNothing(t) {
+				s.markDead(ctx, hash, "no_peers")
+			}
+		}
 		var others bool
 		if err := s.pool.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM playback_sources WHERE info_hash = $1 AND id <> $2)

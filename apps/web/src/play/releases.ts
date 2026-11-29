@@ -146,6 +146,7 @@ export function confidencePct(c: number): number {
 
 const WARNINGS: Record<string, MessageKey> = {
   low_seeders: "player.warning.low_seeders",
+  no_peers_recently: "player.warning.no_peers_recently",
   cam_quality: "player.warning.cam_quality",
   over_size_limit: "player.warning.over_size_limit",
   no_preferred_language: "player.warning.no_preferred_language",

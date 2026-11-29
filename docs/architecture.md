@@ -404,6 +404,13 @@ each step below −20 %, above −8 %), source (remux 1, bdrip/web-dl 0.95,
 webrip 0.85, hdtv 0.75, dvd 0.6, disc image 0.35, screener 0.4, ts 0.15,
 cam 0.1), 3D ×0.5, AI upscale ×0.9, "звук с TS" ×0.4. Availability:
 `0.4 + 0.6·min(1, ln(1+seeders)/ln 51)`; 0 seeders ⇒ 0.02 (bottom).
+Dead torrents: when a torrent gave this server nothing (no metadata, or a
+viewer pressed Play and waited ≥ 25 s with no connected peer and no byte),
+playback records its hash in `release_health`; for 12 h availability is
+×0.2 (×0.08 after two or more such failures) with warning `no_peers_recently`,
+cached lists included. Any later peer or byte clears the record. The TV app
+also remembers such releases in memory (`deadReleases.ts`, ×0.1), because a
+list it fetched before the failure would otherwise pick the same copy again.
 Preference: audio language (profile `preferred_audio_languages`, else
 `ui_language` + en; without a profile `lang` + en): first choice 1, each
 later −10 %, none 0.5, unknown 0.85; `max_size_gb` (per episode for packs)
@@ -411,7 +418,7 @@ later −10 %, none 0.5, unknown 0.85; `max_size_gb` (per episode for packs)
 browsers often can't play (HEVC 10-bit, AV1, Dolby Vision without HDR10,
 DTS/TrueHD-only audio) ×0.75 unless the profile prefers them. Warnings:
 `low_seeders` (< 3), `cam_quality`, `over_size_limit`,
-`no_preferred_language`, `likely_unplayable_codec`, `disc_image`, `3d`.
+`no_preferred_language`, `likely_unplayable_codec`, `disc_image`, `3d`, `no_peers_recently`.
 Ties: confidence, seeders, size, id.
 
 **Caching:** `release_search_cache` (key = media + season + episode) stores

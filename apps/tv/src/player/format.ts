@@ -64,6 +64,7 @@ const ACODEC: Record<string, string> = { aac: "AAC", ac3: "AC3", eac3: "E-AC3", 
 
 export const WARNING_KEYS = {
   low_seeders: "player.warning.low_seeders",
+  no_peers_recently: "player.warning.no_peers_recently",
   cam_quality: "player.warning.cam_quality",
   over_size_limit: "player.warning.over_size_limit",
   no_preferred_language: "player.warning.no_preferred_language",

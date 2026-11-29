@@ -397,7 +397,7 @@ func (s *Service) List(ctx context.Context, p ListParams) (*ReleaseList, error) 
 	}
 	if !p.Refresh {
 		if body, at, ok := s.readCache(ctx, key, false); ok {
-			return s.respond(body, at, true, p.Prefs), nil
+			return s.respond(ctx, body, at, true, p.Prefs), nil
 		}
 	}
 	ch := s.group.DoChan(key, func() (any, error) {
@@ -416,22 +416,23 @@ func (s *Service) List(ctx context.Context, p ListParams) (*ReleaseList, error) 
 					for _, pr := range provs {
 						body.IndexerErrors = append(body.IndexerErrors, IndexerError{pr.Info().Title, "search failed; showing cached results"})
 					}
-					return s.respond(body, at, true, p.Prefs), nil
+					return s.respond(ctx, body, at, true, p.Prefs), nil
 				}
 			}
 			return nil, r.Err
 		}
 		res := r.Val.(*searchResult)
-		return s.respond(res.body, res.at, false, p.Prefs), nil
+		return s.respond(ctx, res.body, res.at, false, p.Prefs), nil
 	}
 }
 
-func (s *Service) respond(body *cacheBody, at time.Time, cached bool, prefs Prefs) *ReleaseList {
+func (s *Service) respond(ctx context.Context, body *cacheBody, at time.Time, cached bool, prefs Prefs) *ReleaseList {
 	for i := range body.Candidates {
 		if body.Candidates[i].Release.Provider.ID == "" { // cached before sources existed
 			body.Candidates[i].Release.Provider = prowlarrRef
 		}
 	}
+	prefs.Dead = s.deadHashes(ctx, body.Candidates)
 	items := Rank(body.Candidates, prefs)
 	if len(items) > maxItems {
 		items = items[:maxItems]
@@ -441,6 +442,38 @@ func (s *Service) respond(body *cacheBody, at time.Time, cached bool, prefs Pref
 		errs = []IndexerError{}
 	}
 	return &ReleaseList{Items: items, SearchedAt: at.UTC(), Cached: cached, IndexerErrors: errs}
+}
+
+// deadTTL: how long a torrent that gave nothing ranks lower (seeders come
+// back; a tracker-proxy outage must not sink everything for good).
+const deadTTL = 12 * time.Hour
+
+// deadHashes: the candidates' torrents that recently gave this server
+// nothing (release_health, written by playback), hash → count.
+func (s *Service) deadHashes(ctx context.Context, cands []candidate) map[string]int {
+	if s.pool == nil || len(cands) == 0 {
+		return nil
+	}
+	hashes := make([]string, 0, len(cands))
+	for _, c := range cands {
+		hashes = append(hashes, releaseHash(c.Release))
+	}
+	rows, err := s.pool.Query(ctx, `SELECT info_hash, dead_count FROM release_health WHERE info_hash = ANY($1) AND dead_at > $2`,
+		hashes, s.now().Add(-deadTTL))
+	if err != nil {
+		s.log.Warn("release health read failed", "err", err)
+		return nil
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var h string
+		var n int
+		if rows.Scan(&h, &n) == nil {
+			out[h] = n
+		}
+	}
+	return out
 }
 
 func (s *Service) readCache(ctx context.Context, key string, stale bool) (*cacheBody, time.Time, bool) {

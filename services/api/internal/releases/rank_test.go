@@ -145,3 +145,43 @@ func TestRankDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestRankDeadTorrentsSink(t *testing.T) {
+	dead := cand(t, "Матрица / The Matrix (1999) BDRip 1080p | D", 60, 10)
+	h := "53CB3B2916E478E91E42791AC293EB83D8EB2BCA"
+	dead.Release.InfoHash = &h
+	live := cand(t, "Матрица / The Matrix (1999) BDRip 1080p | D | ExKinoRay", 2, 10)
+	c := []candidate{dead, live}
+
+	got := Rank(c, Prefs{Languages: []string{"ru"}})
+	if got[0].ID != dead.Release.ID {
+		t.Fatalf("without a record the 60-seeder release leads: %v", ids(got))
+	}
+	got = Rank(c, Prefs{Languages: []string{"ru"}, Dead: map[string]int{"53cb3b2916e478e91e42791ac293eb83d8eb2bca": 1}})
+	if got[0].ID != live.Release.ID {
+		t.Fatalf("a torrent that gave nothing should rank below a live 2-seeder one: %v", ids(got))
+	}
+	if !slices.Contains(got[1].Warnings, "no_peers_recently") {
+		t.Fatalf("missing no_peers_recently warning: %v", got[1].Warnings)
+	}
+	once := got[1].Score
+	got = Rank(c, Prefs{Languages: []string{"ru"}, Dead: map[string]int{"53cb3b2916e478e91e42791ac293eb83d8eb2bca": 3}})
+	if !(got[1].Score < once) || got[1].Score <= 0 {
+		t.Fatalf("repeatedly dead should rank lower still, never vanish: %v vs %v", got[1].Score, once)
+	}
+	if len(got) != 2 {
+		t.Fatalf("dead releases must stay listed: %v", ids(got))
+	}
+}
+
+func TestReleaseHashFallsBackToID(t *testing.T) {
+	r := Release{ID: "ABC"}
+	if releaseHash(r) != "abc" {
+		t.Fatal(releaseHash(r))
+	}
+	h := "DEF"
+	r.InfoHash = &h
+	if releaseHash(r) != "def" {
+		t.Fatal(releaseHash(r))
+	}
+}
